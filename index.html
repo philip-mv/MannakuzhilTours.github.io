@@ -1006,6 +1006,47 @@
     .whatsapp-float:hover { transform: scale(1.08); box-shadow: 0 10px 22px rgba(0, 0, 0, 0.34); }
     .whatsapp-float svg { width: 30px; height: 30px; fill: currentColor; }
 
+    /* --- FLOATING CHRISTMAS SOUND TOGGLE (Web Audio API, 100% Copyright-Free) --- */
+    .sound-toggle {
+      position: fixed;
+      bottom: calc(max(18px, env(safe-area-inset-bottom)) + 68px);
+      right: 16px;
+      height: 44px;
+      padding: 0 14px;
+      border-radius: 100vw;
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      background: rgba(15, 42, 34, 0.9);
+      color: #f4fbff;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      z-index: 1500;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+      transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+    }
+    .sound-toggle:hover { transform: scale(1.05); }
+    .sound-toggle[aria-pressed="true"] {
+      background: linear-gradient(135deg, var(--christmas-red), var(--christmas-red-dark));
+      border-color: rgba(255, 224, 150, 0.75);
+      box-shadow: 0 6px 18px rgba(198, 40, 40, 0.4);
+    }
+    .sound-toggle[aria-pressed="true"] .sound-icon {
+      display: inline-block;
+      animation: bellRing 2.6s ease-in-out infinite;
+    }
+    @keyframes bellRing {
+      0%, 76%, 100% { transform: rotate(0deg); }
+      80%           { transform: rotate(-14deg); }
+      84%           { transform: rotate(14deg); }
+      88%           { transform: rotate(-10deg); }
+      92%           { transform: rotate(8deg); }
+    }
+    .footer-scene { cursor: pointer; }
+
     /* --- DESKTOP (992px+) --- */
     @media (min-width: 992px) {
       main { max-width: 1180px; padding: 20px 18px; padding-top: 112px; }
@@ -1024,6 +1065,7 @@
       .contact-layout { grid-template-columns: 1fr 1fr; gap: 24px; }
       footer { padding: 36px 24px 46px; border-radius: 36px 36px 0 0; }
       .whatsapp-float { right: 24px; bottom: 24px; width: 64px; height: 64px; }
+      .sound-toggle { right: 24px; bottom: 98px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1560,6 +1602,12 @@
     <p class="footer-credit">© 2026 Mannakuzhil Tours. All rights reserved.</p>
   </footer>
 
+  <!-- Floating Christmas Sound Toggle (Web Audio API, 100% Copyright-Free) -->
+  <button type="button" class="sound-toggle" id="soundToggle" aria-pressed="false" aria-label="Turn Christmas sounds on">
+    <span class="sound-icon" aria-hidden="true">🔇</span>
+    <span class="sound-label">Sounds</span>
+  </button>
+
   <!-- Clean Floating WhatsApp Button -->
   <a href="https://wa.me/917006860319" class="whatsapp-float" target="_blank" rel="noopener noreferrer" aria-label="Chat with us on WhatsApp">
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1673,8 +1721,173 @@
           }
         });
       });
+
+      // --- Copyright-Free Christmas Sound Effects (Web Audio API, zero downloads) ---
+      const soundBtn = document.getElementById('soundToggle');
+      const soundIcon = soundBtn ? soundBtn.querySelector('.sound-icon') : null;
+      const soundLabel = soundBtn ? soundBtn.querySelector('.sound-label') : null;
+      let audioCtx = null;
+      let soundOn = false;
+      let jingleTimer = null;
+
+      function getCtx() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          audioCtx = new AC();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        return audioCtx;
+      }
+
+      // Soft celesta / music-box bell note
+      function playBell(freq, startDelay, duration, volume) {
+        const ctx = getCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime + (startDelay || 0);
+        const osc = ctx.createOscillator();
+        const overtone = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        overtone.type = 'triangle';
+        overtone.frequency.setValueAtTime(freq * 2, now);
+
+        const vol = volume || 0.08;
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(vol, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + (duration || 0.45));
+
+        const overGain = ctx.createGain();
+        overGain.gain.setValueAtTime(vol * 0.22, now);
+        overGain.gain.exponentialRampToValueAtTime(0.0001, now + (duration || 0.45) * 0.6);
+
+        osc.connect(gain);
+        overtone.connect(overGain);
+        overGain.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(now);
+        overtone.start(now);
+        osc.stop(now + (duration || 0.45) + 0.02);
+        overtone.stop(now + (duration || 0.45) + 0.02);
+      }
+
+      // Crisp sleigh-bell shake (filtered white noise burst)
+      function playSleighShake(startDelay, volume) {
+        const ctx = getCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime + (startDelay || 0);
+        const len = Math.floor(ctx.sampleRate * 0.14);
+        const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(7600, now);
+        filter.Q.setValueAtTime(2.6, now);
+
+        const gain = ctx.createGain();
+        const vol = volume || 0.07;
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(vol, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(now);
+        src.stop(now + 0.15);
+      }
+
+      // Short public-domain Jingle Bells music-box opening phrase (1857)
+      function playJingleMotif() {
+        const E = 659.25, G = 783.99, C = 523.25, D = 587.33, F = 698.46;
+        const notes = [
+          [E, 0.00, 0.22], [E, 0.22, 0.22], [E, 0.44, 0.40],
+          [E, 0.88, 0.22], [E, 1.10, 0.22], [E, 1.32, 0.40],
+          [E, 1.76, 0.22], [G, 1.98, 0.22], [C, 2.20, 0.28], [D, 2.50, 0.16], [E, 2.68, 0.65],
+          [F, 3.42, 0.20], [F, 3.64, 0.20], [F, 3.86, 0.28], [F, 4.16, 0.16],
+          [F, 4.34, 0.20], [E, 4.56, 0.20], [E, 4.78, 0.20], [E, 5.00, 0.12], [E, 5.14, 0.12],
+          [E, 5.28, 0.22], [D, 5.50, 0.22], [D, 5.72, 0.22], [E, 5.94, 0.22], [D, 6.18, 0.42], [G, 6.64, 0.55]
+        ];
+        notes.forEach(([f, t, d]) => playBell(f, t, d + 0.25, 0.06));
+        playSleighShake(0.0, 0.045);
+        playSleighShake(0.44, 0.045);
+        playSleighShake(1.32, 0.045);
+        playSleighShake(2.68, 0.05);
+      }
+
+      const chimeScale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+      let chimeIdx = 0;
+      function playSoftChime() {
+        if (!soundOn) return;
+        playBell(chimeScale[chimeIdx % chimeScale.length], 0, 0.38, 0.055);
+        chimeIdx++;
+      }
+
+      if (soundBtn) {
+        soundBtn.addEventListener('click', () => {
+          soundOn = !soundOn;
+          soundBtn.setAttribute('aria-pressed', String(soundOn));
+          soundBtn.setAttribute('aria-label', soundOn ? 'Mute Christmas sounds' : 'Turn Christmas sounds on');
+          if (soundIcon) soundIcon.textContent = soundOn ? '🔔' : '🔇';
+          if (soundLabel) soundLabel.textContent = soundOn ? 'Sound On' : 'Sounds';
+          if (soundOn) {
+            playSleighShake(0, 0.075);
+            playBell(783.99, 0.04, 0.42, 0.07);
+            playBell(1046.5, 0.14, 0.55, 0.07);
+            // Repeat gentle motif every 24s only while enabled
+            clearInterval(jingleTimer);
+            jingleTimer = setInterval(() => {
+              if (soundOn && !document.hidden) playJingleMotif();
+            }, 24000);
+          } else {
+            clearInterval(jingleTimer);
+            if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
+          }
+        });
+      }
+
+      // Soft UI sound effects when sounds are enabled
+      navLinks.forEach(a => a.addEventListener('click', playSoftChime));
+      dots.forEach(d => d.addEventListener('click', playSoftChime));
+      mapPins.forEach(p => p.addEventListener('click', () => {
+        if (!soundOn) return;
+        playSleighShake(0, 0.055);
+        playBell(659.25, 0.02, 0.35, 0.055);
+        playBell(987.77, 0.10, 0.45, 0.05);
+      }));
+      document.querySelectorAll('.coming-soon-cta').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!soundOn) return;
+          playBell(783.99, 0, 0.35, 0.06);
+          playBell(1046.5, 0.1, 0.45, 0.06);
+        });
+      });
+
+      // Fun Easter egg: clicking Santa's boat scene plays the Jingle Bells motif!
+      const footerScene = document.querySelector('.footer-scene');
+      if (footerScene) {
+        footerScene.setAttribute('title', 'Tap for a Christmas jingle!');
+        footerScene.addEventListener('click', () => {
+          if (!soundOn) {
+            soundOn = true;
+            if (soundBtn) {
+              soundBtn.setAttribute('aria-pressed', 'true');
+              soundBtn.setAttribute('aria-label', 'Mute Christmas sounds');
+            }
+            if (soundIcon) soundIcon.textContent = '🔔';
+            if (soundLabel) soundLabel.textContent = 'Sound On';
+          }
+          playJingleMotif();
+        });
+      }
     })();
   </script>
 </body>
 </html>
-
